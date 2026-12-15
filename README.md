@@ -1,396 +1,348 @@
-# Go 短链项目 21 天复习计划
+# Go 短链项目：以业务为中心的 12 天复习路线
 
-> **目标**：以「短链服务 Demo」为载体，从基础语法 → 进阶语法 → 标准库 → 底层原理 → 框架与 ORM，把 Go 重新系统过一遍，重建工程化思维，能应付面试。
+> **目标**：用一个真实的短链服务把 Go 捡回来。每个知识点都是因为业务需要才被「挂」进来，而不是为了背语法。
 >
-> **背景**：1 年 Java 开发经验，有 Go 基础，以往开发主要依赖 AI 生成代码。
+> **背景**：1 年 Java 开发经验，有 Go 基础但不够熟，以往代码主要依赖 AI 生成。
 >
-> **主教材**：https://golang.xiniushu.com/guide.html
-> 目录主线（严格按此顺序推进，不提前跳框架）：
-> `语法基础 → 语法进阶 → 标准库 → 原理解析 → 实用依赖 → 实用框架 → 数据操作`
->
-> **执行规则**
-> 1. 每天顺序：**先读文档对应小节 → 自己写伪代码思路 → 手敲实现 → 卡住再查资料/问 AI**
-> 2. 禁止直接让 AI 生成整块业务代码；AI 只用于解释原理、定位报错、review 思路
-> 3. 项目不要求上线，目标是「自己踩坑 + 理解原理 + 能讲出来」
-> 4. 理论思想（设计模式、算法）、实用技术（中间件 / Docker / Linux / Git）本次不列入主线，有余力再补
+> **主教材**：https://golang.xiniushu.com/guide.html（按需检索章节，不再按目录顺序通读）
 
----
+## 怎么用这份路线
 
-## 一、项目定位与目录结构
+1. **每个任务先写业务需求**：说清楚这个接口/方法做什么、输入输出是什么。
+2. **再想清楚要什么工具**：需要切片？需要并发？需要锁？——这时候再去查对应章节，学完立刻用上。
+3. **AI 只做三件事**：讲原理、定位报错、review 思路。**不要让它直接生成整块业务代码**，生成出来的你要能一行行讲明白。
+4. **每天收尾写一条踩坑记录**：现象 → 原因 → 解决 → 面试怎么答。这是你唯一需要「背」的素材。
+5. 项目不要求上线；目标是「自己踩坑 + 能讲出来」。
 
-### 需求（MVP，够承载所有复习点）
+## 贯穿始终的 5 个业务场景
 
-1. 生成短码：长链接 → 唯一短码（自增 ID 转 62 进制，简单可控）
-2. 重定向：访问短码 → 302 跳转原链接
-3. 存储：MySQL + GORM；热点数据用 `sync.Map` 做本地缓存
-4. 接口：创建短链、查询短链信息、访问计数
-5. 工程化：分层目录、配置读取、结构化日志、参数校验、错误处理、优雅关闭、单元测试
+所有学习任务都从这 5 个场景里长出来，不单独做语法 Demo。
 
-### 固定目录结构（全程不变，避免反复重构）
+| # | 场景 | 业务问题 | 会牵引出的知识点 |
+|---|---|---|---|
+| 1 | **创建短链** `POST /api/shorten` | 长链接 → 唯一短码，存下来 | 结构体/tag、参数校验、JSON、错误处理、幂等性 |
+| 2 | **访问跳转** `GET /{code}` | 短码 → 原链接，302 跳转 | 路由、字符串转数字、缓存、并发读 |
+| 3 | **访问计数** | 每次跳转 +1，带并发 | goroutine、channel、Mutex、atomic、计数丢失问题 |
+| 4 | **统计查询** `GET /api/stats/{code}` | 查某个短链的访问量 | map、slice、排序、context |
+| 5 | **系统能力** | 配置化、日志、优雅关闭 | viper、zap、signal、context 取消 |
 
-```
-shorturl/
-├── cmd/api/main.go          # 程序入口：配置加载、依赖装配、启动、优雅关闭
-├── internal/
-│   ├── handler/             # HTTP 层：参数解析、校验、响应返回
-│   ├── service/             # 业务层：业务规则、编排
-│   ├── repository/          # 数据层：DB / 缓存访问
-│   ├── model/               # 结构体：DB 模型、请求响应 DTO
-│   └── config/              # 配置结构体与加载
-├── pkg/                     # 可复用工具（短码生成器等）
-├── configs/                 # yaml 配置文件
-└── test/                    # 单元测试
-```
+## 技术栈（按业务需要逐步引入）
 
-### 技术栈
-
-| 用途 | 选型 | 备注 |
+| 业务需要 | 工具 | 引入时机 |
 |---|---|---|
-| HTTP 服务 | 标准库 net/http → Gin | Day12 先用标准库，Day19 换 Gin |
-| ORM | GORM | Day20 接入 |
-| 数据库 | MySQL | 本地 Docker 起一个即可 |
-| 配置 | viper | Day18 |
-| 日志 | zap | Day18 |
-| 并发 | sync / atomic / channel | 全程穿插 |
+| HTTP 服务 | 标准库 `net/http` → Gin | 从零手写接口在 Day1；Day6 迁移到 Gin，理解框架替你做了什么 |
+| 存储 | 内存 → GORM + MySQL | Day1 内存 + 锁；Day8 迁到 MySQL，对比「内存 map vs 数据库」 |
+| 并发 | goroutine / channel / sync / atomic | Day4、Day7、Day10 随业务需要引入 |
+| 配置 | viper | Day9 抽配置（端口、连接串、超时） |
+| 日志 | zap | Day9 全链路结构化日志 |
+| 模块管理 | `go mod` | 每个新依赖都用 `go get` / `go mod tidy`，留意 `go.sum` 与 `// indirect` |
+
+> 依赖安装实践中注意：`go.mod` 里 `// indirect` 是你没直接 import 的传递依赖，别手改；新增依赖用 `go get xxx`，删除后跑 `go mod tidy` 清理。
 
 ---
 
-## 二、每日笔记模板
+## 每日路线
 
-每天新建 `notes/dayXX.md`，固定四块内容：
+> 每天结构固定：**业务需求 → 你要实现的东西 → 挂载的知识点（含阅读时机）→ 踩坑/面试沉淀**。
+> 标 🧱 的是「卡不住了再查」的知识点，别提前啃。
+>
+> **每天有具体操作手册**：`doc/dayXX.md`（Day1 已写好，后续按同样格式补），手册里解释「这个东西是什么、为什么要它、怎么开始」，跟着做即可。
+
+### Day1 · 搭起第一个接口：创建短链（内存版）
+
+- 📖 操作手册：[doc/day01.md](doc/day01.md)
+- **业务需求**：`POST /api/shorten`，入参 `{"url": "https://..."}`，返回 `{"code": "abc123"}`。
+- **要实现**
+  1. 建目录骨架（`cmd/api` + `internal/handler|service|repository|model`），`go run ./cmd/api` 能起来
+  2. 定义 `model.ShortURL` 结构体 + JSON tag
+  3. 用 `net/http` 写这个接口，先用内存 map 存（不加锁）
+- **挂载知识点**
+  - 变量声明 `var` vs `:=`、零值、结构体 `struct` 与 tag → 定义 `ShortURL` 时用
+  - 数组 vs slice、slice 底层 `ptr/len/cap` → 用 slice 存记录时理解「为什么 append 后旧引用变了」
+  - map 键值结构 → 短码当 key 做内存存储
+  - 包导出规则（首字母大写）、多返回值 → 写 `CreateShortURL` 返回 `(ShortURL, error)`
+  - `new(T)` vs `make(T, len)`：`new` 只分配返回指针，`make` 初始化 slice/map/channel
+  - 零值可用：nil map 可读不可写（写入 panic），nil slice 可 append
+  - 常量与 `iota` 定义短码字母表和状态码枚举
+- **踩坑/面试沉淀**：零值、`new` vs `make`、nil map 写入 panic、slice 扩容与共享底层数组、map 并发读写 panic（Day1 先只记下现象）
+
+### Day2 · 输入校验与业务错误
+
+- 📖 操作手册：[doc/day02.md](doc/day02.md)
+- **业务需求**：非法 URL（空、不是 http/https、超长）要返回明确的错误码，不能 500。
+- **要实现**
+  1. 校验函数 `ValidateURL`，返回业务错误
+  2. 定义业务错误 `ErrInvalidURL` / `ErrCodeNotFound`，用 `errors.Is` 判断
+  3. handler 把业务错误映射成 HTTP 状态码 + JSON 错误体
+  4. 用 `errors.Join` 合并多条校验错误（可变参数 `...` 的用法）
+- **挂载知识点**
+  - `if` 前置短语句 / `switch` → 校验分支
+  - `error` 是值不是异常；`%w` 包装；`errors.Is` / `errors.As`（Go 1.13+，教材旧章可能没写）→ 包装错误保留调用链
+  - 自定义 error 类型（实现 `Error() string`，可加字段）→ 用 `errors.As` 取出；sentinel error 用 `errors.Is` 比较
+  - `fmt.Errorf` 对比 Java 异常栈
+  - 可变参数 `func(errs ...error)`，调用方用 `slice...` 展开
+  - 幂等：同一 URL 重复提交返回同一短码（需唯一索引）
+- **踩坑/面试沉淀**：error vs panic 边界；为什么 Go 不推荐用 panic 做业务错误；`errors.Is` 与 `errors.As` 的区别
+
+### Day3 · 跳转接口与短码生成
+
+- 📖 操作手册：[doc/day03.md](doc/day03.md)
+- **业务需求**：`POST` 拿到短码后，`GET /{code}` 能 302 跳回原链接；短码用「自增 ID → base62」生成。
+- **要实现**
+  1. `pkg/convert`：`Encode(n uint64) string` / `Decode(s string) (uint64, error)`（你已有雏形）
+  2. `GET /{code}` handler：查不到返回 404 JSON，查到返回 302
+  3. 用自增 ID 生成短码，而不是用 hash 的随机碰撞
+- **挂载知识点**
+  - 函数、多返回值、命名返回、可变参数 → `Encode/Decode` 带 error
+  - 字符串不可变、`byte` / `rune` / `string` 转换开销 → 短码拼接
+  - `len(s)` 是字节数不是字符数，遍历非 ASCII 要用 `range` 拿 rune
+  - `strconv.ParseUint` 解析失败的处理
+  - 短码方案取舍：hash 会碰撞、自增可枚举（安全视角），为什么选 base62 自增
+  - 并发下 ID 冲突 → 引出 Day10 的 atomic
+- **踩坑/面试沉淀**：base62 为什么比随机串好（可控、可逆、无碰撞）；301 会被浏览器缓存导致无法统计，所以用 302；`len` 与 `utf8.RuneCountInString` 的区别
+
+### Day4 · 并发下的访问计数
+
+- 📖 操作手册：[doc/day04.md](doc/day04.md)
+- **业务需求**：每次 302 跳转，访问量 +1。
+- **要实现**
+  1. 计数先用普通 map，起 10 个并发请求压一下，观察结果（大概率 panic）
+  2. 用 `sync.Mutex` / `sync.RWMutex` 修复
+  3. 写出并发的压测小脚本或 `go test -race`
+  4. 故意用 `for i := 0; i < 10; i++ { go func(){ use(i) }() }` 踩闭包捕获循环变量的坑，再用参数传入修掉
+- **挂载知识点**
+  - goroutine、channel、无缓冲 vs 有缓冲、关闭规则（只由发送方 close）
+  - 闭包：捕获的是变量本身不是值；循环变量在 Go 1.22+ 每轮新建（注意 `go.mod` 里的 `go` 版本）
+  - `sync.WaitGroup` 三件套、Mutex / RWMutex 不可重入
+  - 为什么 map 并发不安全、`-race` 的作用
+  - `select`：`default` 非阻塞、`time.After` 超时、`ctx.Done()` 取消
+- **踩坑/面试沉淀**：锁粒度与死锁；RWMutex 适用场景；WaitGroup 误用导致 panic；循环变量闭包捕获
+
+### Day5 · 统计查询接口
+
+- 📖 操作手册：[doc/day05.md](doc/day05.md)
+- **业务需求**：`GET /api/stats/{code}` 返回该短链的访问量、创建时间。
+- **要实现**
+  1. 查询接口，返回 JSON
+  2. 给列表加「按访问量排序」（slice + `sort`）
+  3. 用 `sync.Map` 做热点短码的本地缓存（可选）
+- **挂载知识点**
+  - struct 组合替代继承、方法接收者（值 vs 指针）
+  - `range` 遍历是值拷贝：遍历中改元素无效，要改得用下标 `for i := range s`
+  - 排序与 slice 操作、map 遍历（顺序不保证）
+  - 接口与实现：定义 `Repository` 接口（`Create`/`GetByCode`/`IncrVisit`），内存实现 + 后续 DB 实现都满足它
+  - 类型断言 `v, ok := x.(T)` 与 `type switch`；类型断言失败会 panic，要带 `ok`
+  - `sync.Map` 的适用场景（读多写少、key 稳定），对比普通 map + RWMutex
+  - 缓存与 DB 一致性：写 DB 后怎么失效本地缓存
+- **踩坑/面试沉淀**：值/指针接收者选型；方法集与接口实现；小接口更利于组合；`range` 拷贝与共享底层数组
+
+### Day6 · 迁移到 Gin + 中间件
+
+- 📖 操作手册：[doc/day06.md](doc/day06.md)
+- **业务需求**：接口越来越多，手写路由和 JSON 太重复，换 Gin，并把日志/recover 抽成中间件。
+- **要实现**
+  1. 把 Day1–5 的接口迁到 Gin，路由 / 参数绑定 / 响应统一
+  2. 写 `Logger` 中间件和 `Recover` 中间件
+  3. 用 `httptest` 给 handler 写测试（标准库风格，不依赖数据库）
+- **挂载知识点**
+  - Gin 的 radix 树路由（对比标准库 `ServeMux` 的匹配方式）
+  - 洋葱模型中间件、`c.Next()`、`c.Abort()`
+  - 中间件本质是 `func(http.Handler) http.Handler` 的函数类型，函数是一等公民
+  - 参数绑定与 `binding` 校验；`json` 的 `omitempty`、`-`、`,string` tag
+  - `net/http` 的 Server/Handler/ServeMux 流程（迁移前先理解，才能说清框架省了什么）
+  - `http.Server` 的超时字段（`ReadTimeout` / `WriteTimeout` / `IdleTimeout`）；`http.Client` 默认无超时
+  - `panic` & `recover` 只在 defer 中有效 → Recover 中间件
+- **踩坑/面试沉淀**：Gin 为什么快；中间件执行顺序；`c.Next()` 前后代码时序；`httptest` 测 handler
+
+### Day7 · 请求链路：超时、取消与 context
+
+- 📖 操作手册：[doc/day07.md](doc/day07.md)
+- **业务需求**：慢查询/慢响应不能拖垮服务，给请求加超时。
+- **要实现**
+  1. 请求进来时创建 `context.WithTimeout`，一路传递到 repository
+  2. 在 repository 里 `select` 监听 `ctx.Done()`，超时提前返回
+- **挂载知识点**
+  - `Context` 四个方法；`WithCancel/Timeout/Deadline`；`context.Background()` 作为根
+  - context 只传取消信号和请求域值，**不塞业务大对象**
+  - `select` 行为（nil channel 永久阻塞、已关闭 channel 立即返回、`default` 非阻塞分支）
+  - `time`、`fmt` 格式化；`time.After` 在循环里的泄漏问题
+  - `defer cancel()` 必须调用，否则 context 泄漏
+- **踩坑/面试沉淀**：context 设计目的；取消后下游是否真的停止；goroutine 泄漏的典型场景
+
+### Day8 · 接入 MySQL：GORM
+
+- 📖 操作手册：[doc/day08.md](doc/day08.md)
+- **业务需求**：重启后数据不能丢，换持久化存储。
+- **要实现**
+  1. 本地 Docker 起 MySQL，建 `short_urls` 表（`url` 加唯一索引支持幂等）
+  2. 用 GORM 写 DB 版 `Repository`，替换内存实现（接口不变，这是 Day5 抽象的价值）
+  3. 访问计数改 SQL 原子自增（`UPDATE ... SET visits = visits + 1`），观察高并发下的行锁竞争
+  4. 用 `go get gorm.io/gorm gorm.io/driver/mysql` 引入依赖
+- **挂载知识点**
+  - model tag 与字段映射、`AutoMigrate` 能力与局限
+  - GORM 链式调用本质（每次返回新 `*gorm.DB`）
+  - 事务 `Transaction`、钩子、软删除（了解即可）
+  - 连接池：`sql.DB` 的 `SetMaxOpenConns` / `SetMaxIdleConns` / `SetConnMaxLifetime`（GORM 底层）
+  - `Prepared Statement` 与 SQL 注入；`errors.Is(err, gorm.ErrRecordNotFound)`
+  - struct tag 与反射 → `🧱 reflect`：GORM/Gin 靠反射读 tag 做映射
+- **踩坑/面试沉淀**：AutoMigrate 为什么不适合生产；GORM 如何拼 SQL；事务边界；计数热点如何分摊
+
+### Day9 · 配置化与结构化日志
+
+- 📖 操作手册：[doc/day09.md](doc/day09.md)
+- **业务需求**：端口/DSN/超时不能写死在代码里，日志要方便排查。
+- **要实现**
+  1. `configs/app.yaml` + viper 读取，支持环境变量覆盖
+  2. 全链路日志从 `fmt` 换 zap（带 request id / code / error 字段）
+- **挂载知识点**
+  - 依赖引入：`go get`、`go mod tidy`、`.gitignore` 忽略本地配置
+  - `go mod` 细节：版本选择 MVS、`replace` 本地调试、`vendor`、`go.sum` 校验
+  - 工程习惯：`gofmt`、`go vet`、`golangci-lint`
+  - 配置结构体 + 校验（缺失项启动即报错）
+  - 结构化日志的设计与采样策略；`log/slog` 与 zap 对比
+  - 请求 ID 通过 context / header 透传，用于日志串联
+- **踩坑/面试沉淀**：配置管理方案；日志级别；为什么不用 `log.Fatal` 处理可恢复错误
+
+### Day10 · 测试与并发安全收尾
+
+- 📖 操作手册：[doc/day10.md](doc/day10.md)
+- **业务需求**：短码编解码和校验逻辑必须有测试，防止回归。
+- **要实现**
+  1. 给 `Encode/Decode`、`ValidateURL` 写 table-driven 单测（必须含非法输入与边界值）
+  2. 跑 `go test ./... -race`，再跑 `go test -bench . -benchmem` 看一次短码生成的分配
+  3. 短码生成改成 `atomic.AddUint64` 自增，写并发测试验证不重复
+  4. 用一个 `sync.Once` 初始化全局短码生成器（或缓存）
+- **挂载知识点**
+  - `testing` 标准写法；`go test -race` 发现数据竞争；`testing.B` 基准测试
+  - `sync/atomic` 与 Mutex 的边界（计数器类用 atomic）
+  - `sync.Once`：初始化、单例
+  - `sync.Pool` 复用对象降低 GC 压力
+  - `run -gcflags="-m"` 观察逃逸（🧱）
+- **踩坑/面试沉淀**：atomic vs Mutex；`sync.Once` 与 `sync.Pool` 的适用场景；测试为什么在 Go 里是语言级能力
+
+### Day11 · 优雅关闭与一阶段复盘
+
+- 📖 操作手册：[doc/day11.md](doc/day11.md)
+- **业务需求**：发版时不能丢在途请求。
+- **要实现**
+  1. 监听 `SIGINT`/`SIGTERM`，`srv.Shutdown(ctx)` 等待在途请求
+  2. 关闭时把内存里未落库的数据刷一下（如有）
+  3. 全链路走查 handler → service → repository，确认每层职责
+  4. 接一个 `net/http/pprof` 路由，用 `go tool pprof` 抓一次 goroutine / heap
+- **挂载知识点**
+  - `os/signal`、`context` 取消在关闭流程里的用法
+  - defer 三问：LIFO 顺序、参数在 defer 语句时求值、`defer` 修改具名返回值
+  - `defer` 的底层（基于链表 / open-coded defer），为什么 Go 1.14 后变快
+  - defer 在 `os.Exit` 时不会执行
+  - pprof：goroutine 泄漏、heap 内存、CPU 采样的排查入口
+- **踩坑/面试沉淀**：优雅关闭的完整流程；`srv.Shutdown` 和 `os.Exit` 的区别；defer 执行顺序与返回值陷阱
+
+### Day12 · 复盘 + 面试模拟
+
+- 📖 操作手册：[doc/day12.md](doc/day12.md)
+- **必做**
+  1. 汇总踩坑清单（并发 map、defer 捕获、goroutine 泄漏、nil 接口、context 误用…）——**只写你真实遇到的**
+  2. 更新 GitHub README（架构、接口、踩坑、取舍）
+  3. 3 分钟口述：背景 → 架构 → 关键技术点 → 踩坑 → 学到什么
+- **可选加分（挑 1 个）**
+  - 创建短链加事务
+  - atomic 实现简易令牌桶限流
+  - 本地缓存加 TTL
+  - 用泛型写一个通用的分页返回结构 `Page[T]`（类型参数与约束）
+- **面试沉淀**：把知识点串成项目故事，准备好被追问并发、Gin、GORM、context；泛型是什么时候/为什么引入
+
+---
+
+## 挂载式学习记录（每天填）
+
+不要用「知识点 checklist」，用「这个知识点是在哪个业务里用到的」记：
 
 ```markdown
 # DayXX 学习笔记
 
-## 1. 文档阅读小节
-- 链接：https://golang.xiniushu.com/guide.html
-- 章节：xxx
+## 今天的业务需求
+（一句话：为哪个接口/方法服务）
 
-## 2. 核心知识点梳理
-1.
-2.
+## 我做了什么
+- 改/新增文件：
+- 关键代码（要能讲清每一行）：
 
-## 3. 代码实现 & 项目改动
-- 新增/修改文件：
-- 核心代码片段：
+## 需要的知识点（按需查的章节）
+- 知识点 → 在哪行代码用上 → 教材章节链接
 
-## 4. 踩坑记录
+## 踩坑
 - 现象：
 - 原因：
 - 解决：
-
-## 5. 面试问题整理
-Q：
-A：
+- 面试怎么讲：
 ```
 
----
-
-## 三、21 天日程
-
-### 阶段一：语言入门 · 语法基础（Day1–Day5）
-
-#### Day1｜环境、变量、常量、基础类型、iota
-
-- **文档章节**：语法基础 → 环境搭建 / 变量 / 常量 / 基础类型
-- **学习重点**
-  - `var` 声明 vs 短变量 `:=`；Go 的零值机制（对比 Java 默认值）
-  - 常量定义、`iota` 自增
-  - bool / 整数 / 浮点 / string / byte / rune；字符串不可变
-- **项目任务**
-  1. 建目录骨架，`go mod init shorturl`
-  2. 写一个 main，用常量 + iota 定义服务配置项，打印输出
-- **面试沉淀**：Go 零值特性；iota 用法；string 底层结构；string 与 []byte 转换开销
-
-#### Day2｜数组、slice、map
-
-- **文档章节**：语法基础 → 数组 / 切片 / map
-- **学习重点**
-  - 数组是值类型，长度是类型的一部分
-  - slice 底层：`ptr / len / cap`；扩容规则；切片共享底层数组的坑
-  - map 底层结构；为什么并发读写会 panic
-- **项目任务**
-  1. Demo：用 slice 存放批量生成的短码，验证扩容时 cap 变化
-  2. Demo：用 map 做内存缓存（先不加锁，故意触发并发 panic，留下踩坑记录）
-- **面试沉淀**：slice 扩容机制与内存拷贝；`s[1:3]` 与底层数组的关系；map 并发不安全根因
-
-#### Day3｜流程控制 if / for / switch / goto
-
-- **文档章节**：语法基础 → 流程控制
-- **学习重点**
-  - Go 没有 while，`for` 承担所有循环形态
-  - `if` 支持前置短语句；`switch` 默认 break，`fallthrough` 穿透
-- **项目任务**：写校验函数，判断长链接是否合法（判空、协议 http/https、长度上限）
-- **面试沉淀**：for range 的坑（range 变量地址复用）；switch fallthrough；goto 的合理使用边界
-
-#### Day4｜函数、多返回值、命名返回、可变参数
-
-- **文档章节**：语法基础 → 函数
-- **学习重点**
-  - 函数是一等公民；多返回值、命名返回、可变参数
-  - 包与导出规则：大写导出、小写包内私有
-- **项目任务**：`pkg/convert` 下实现 62 进制编码函数（短码生成雏形），带 error 返回
-- **面试沉淀**：多返回值的设计动机；导出规则；可变参数底层是 slice；命名返回与 defer 修改返回值的坑
-
-#### Day5｜结构体、方法、值接收者 vs 指针接收者
-
-- **文档章节**：语法基础 → struct / method
-- **学习重点**
-  - 结构体、匿名字段组合（Go 用组合替代 Java 继承）
-  - 值接收者 / 指针接收者：拷贝成本与「能否修改原对象」
-- **项目任务**：定义 `model.ShortURL` 结构体，写两种接收者的方法做对比实验
-- **面试沉淀**：为什么 Go 没有继承；值/指针接收者选型；大结构体传值性能问题；方法集与接口实现的关系
-
----
-
-### 阶段二：语言入门 · 语法进阶（Day6–Day10）
-
-#### Day6｜接口、鸭子类型、类型断言、type switch
-
-- **文档章节**：语法进阶 → interface
-- **学习重点**
-  - 隐式实现，无需 `implements`；鸭子类型
-  - 空接口 `any`；类型断言；`type switch`
-- **项目任务**：定义 `Repository` 接口（`Create` / `GetByCode` / `IncrVisit`），写一个内存实现先跑通
-- **面试沉淀**：Go 接口与 Java 接口的本质差异；类型断言失败会 panic，用 `v, ok :=`；为什么小接口更利于组合
-
-#### Day7｜error、defer、panic & recover
-
-- **文档章节**：语法进阶 → 错误处理 / defer
-- **学习重点**
-  - `error` 是值，不是异常；`errors.Is` / `errors.As` / `%w` 包装
-  - `defer` 后进先出；`defer` 中修改命名返回值会失效
-  - `panic` 是运行时致命错误，`recover` 只在 defer 中有效
-- **项目任务**：定义业务错误（短码不存在、链接非法）；写全局 recover 中间件雏形
-- **面试沉淀**：error 与 panic 的适用边界；defer 执行时机与返回值陷阱；recover 为什么必须在 defer 内
-
-#### Day8｜goroutine 与 channel
-
-- **文档章节**：语法进阶 → goroutine / channel
-- **学习重点**
-  - `go` 启动协程；无缓冲 vs 有缓冲 channel
-  - 发送/接收/关闭规则：**只能由发送方 close**，向已关闭 channel 发送会 panic
-  - CSP 通信模型：用通信共享内存，而不是共享内存通信
-- **项目任务**：并发批量生成短码 Demo，观察无缓冲 channel 的同步阻塞行为
-- **面试沉淀**：goroutine 与 OS 线程区别；channel 底层是环形队列 + 等待队列；死锁的典型场景
-
-#### Day9｜sync 基础：WaitGroup、Mutex、RWMutex
-
-- **文档章节**：语法进阶 → sync 同步原语
-- **学习重点**
-  - `WaitGroup` 三件套；不要在 goroutine 内部 `Add`
-  - `Mutex` 互斥；`RWMutex` 读多写少；不可重入
-- **项目任务**：修复 Day2 的 map 并发 panic（Mutex 保护）；并发生成短码加锁压测
-- **面试沉淀**：Mutex 与 RWMutex 选型；WaitGroup 误用导致 panic；锁粒度与死锁预防
-
-#### Day10｜反射 reflect
-
-- **文档章节**：语法进阶 → reflect
-- **学习重点**
-  - `reflect.Type` / `reflect.Value`；读取 struct tag
-  - 反射的性能损耗来源（类型检查、动态派发、无法内联）
-- **项目任务**：反射读取 `ShortURL` 的 tag，输出 json/db 字段名映射；理解 Gin 绑定、GORM 解析的底层
-- **面试沉淀**：反射的优缺点；何时避免反射；struct tag 的读取路径
-
----
-
-### 阶段三：语言入门 · 标准库（Day11–Day13）
-
-#### Day11｜context / time / fmt / errors
-
-- **文档章节**：标准库 → context 等
-- **学习重点**
-  - `Context` 接口四方法；`WithCancel` / `WithTimeout` / `WithDeadline`
-  - context 用于传递请求域的值与取消信号，**不放业务大对象**
-- **项目任务**：给短码查询链路加超时控制，验证超时后 goroutine 是否退出
-- **面试沉淀**：context 的设计目的；为什么不能存业务参数；超时后下游是否真的停止
-
-#### Day12｜net/http 与 encoding/json
-
-- **文档章节**：标准库 → net/http / json
-- **学习重点**
-  - 标准库 Server / Handler / ServeMux 的执行流程
-  - `json.Marshal` / `Unmarshal`；`omitempty`、`-`、`string` tag
-- **项目任务**：不用 Gin，用原生 net/http 写两个接口：`POST /api/shorten`、`GET /{code}`
-- **面试沉淀**：net/http 的连接处理模型；json 序列化的空值与零值区别；为什么大项目仍会选框架
-
-#### Day13｜sync/atomic 与 testing
-
-- **文档章节**：标准库 → atomic / testing
-- **学习重点**
-  - 原子操作是 CPU 指令级，无锁，适用于计数器类场景
-  - table-driven 测试写法（Go 标准实践）
-- **项目任务**：短码生成器改用 `atomic.AddUint64` 取自增 ID；给生成函数写 table-driven 单测
-- **面试沉淀**：atomic 与 Mutex 的适用边界；`go test -race` 的作用；单测为何在 Go 里如此重要
-
----
-
-### 阶段四：语言进阶 · 原理解析（Day14–Day17）
-
-#### Day14｜内存模型与逃逸分析
-
-- **文档章节**：原理解析 → 内存 / 逃逸分析
-- **学习重点**
-  - 栈与堆的分工；goroutine 初始栈小、按需增长
-  - 逃逸分析：返回局部变量指针、被闭包捕获、体积过大、interface 装箱等易逃逸
-  - 命令：`go build -gcflags="-m"` 观察逃逸结论
-- **项目任务**：对项目内 3–5 个函数跑逃逸分析，记录哪些变量上了堆，尝试优化 1 处
-- **面试沉淀**：逃逸判定规则；栈分配的优势；对比 Java 的堆分配与 JIT 逃逸分析
-
-#### Day15｜GMP 调度模型
-
-- **文档章节**：原理解析 → 调度器
-- **学习重点**
-  - G（goroutine）/ M（OS 线程）/ P（逻辑处理器）职责
-  - M:N 调度；本地队列 + 全局队列 + 工作窃取
-  - 抢占式调度（基于 sysmon 的协作式抢占检测）；syscall 阻塞时 P 的解绑与 handoff
-  - `GOMAXPROCS` 的含义
-- **项目任务**：手绘 GMP 调度流程图（含窃取、阻塞、唤醒三条路径），整理成笔记
-- **面试沉淀**：完整调度流程口述；为什么 goroutine 比线程轻；P 数量与 CPU 的关系；阻塞 syscall 时 P 去哪了
-
-#### Day16｜GC：三色标记、写屏障、STW
-
-- **文档章节**：原理解析 → 垃圾回收
-- **学习重点**
-  - 三色标记（白/灰/黑）；并发标记中的对象丢失问题
-  - 插入写屏障 + 删除写屏障；混合写屏障
-  - 两次 STW（开始标记、标记终止）；GC 触发条件（堆增长比例、手动 `runtime.GC`）
-  - Go GC 无分代、并发标记清除；对比 Java G1 / CMS
-- **项目任务**：做一张对比表：Go GC vs Java G1（分代、停顿、回收算法、调参手段）
-- **面试沉淀**：为什么需要写屏障；STW 发生在哪两个点；如何降低 GC 压力（对象复用、减少分配、sync.Pool）
-
-#### Day17｜interface 底层：eface 与 iface
-
-- **文档章节**：原理解析 → 接口底层
-- **学习重点**
-  - `eface`（空接口：`_type` + `data`）与 `iface`（非空接口：`itab` + `data`）
-  - `itab` 缓存与接口方法调用开销
-  - 经典坑：`var p *T = nil; var i interface{} = p; i != nil`
-- **项目任务**：手写 Demo 复现 nil 接口坑，并写出正确判空方式
-- **面试沉淀**：nil 接口陷阱原题与原理；eface 与 iface 结构差异；接口调用为什么比直接调用慢
-
----
-
-### 阶段五：语言进阶 · 依赖 / 框架 / 数据操作（Day18–Day20）
-
-#### Day18｜实用依赖：viper 与 zap
-
-- **文档章节**：实用依赖 → viper / zap
-- **学习重点**
-  - viper 读取 yaml、环境变量覆盖、多环境配置
-  - zap 结构化日志、字段化输出、日志级别、性能优势
-- **项目任务**：抽出端口 / MySQL 连接 / 超时到 `configs/app.yaml`；全链路日志从 fmt 换 zap
-- **面试沉淀**：结构化日志的价值；配置管理方案；日志级别与采样策略
-
-#### Day19｜实用框架：Gin
-
-- **文档章节**：实用框架 → Gin
-- **学习重点**
-  - radix 树（前缀树）路由匹配；为什么比反射式路由快
-  - 洋葱模型中间件；`c.Next()` 的调用链；`c.Abort()` 的作用
-  - 参数绑定与 `binding` 校验
-- **项目任务**：把 Day12 的原生接口迁移到 Gin；接入日志中间件 + recover 中间件
-- **面试沉淀**：Gin 为什么快；中间件执行顺序与中断；`c.Next()` 前后代码的执行时序
-
-#### Day20｜数据操作：GORM
-
-- **文档章节**：数据操作 → GORM
-- **学习重点**
-  - model 标签与字段映射；`AutoMigrate` 的能力与局限
-  - 链式调用本质：每次返回新的 `*gorm.DB` 会话（条件累积）
-  - 事务 `Transaction`；`Session` 复用；回调钩子（BeforeCreate 等）
-- **项目任务**：接入 MySQL + GORM，把内存 Repository 替换为 DB 版本；实现建表、查询、访问计数原子自增
-- **面试沉淀**：链式调用原理；AutoMigrate 为什么不适合生产；GORM 如何生成 SQL；软删除与钩子
-
----
-
-### 阶段六：收尾（Day21）
-
-#### Day21｜工程化收尾 + 复盘 + 面试模拟
-
-- **必做**
-  1. 优雅关闭：监听 `SIGINT` / `SIGTERM`，`srv.Shutdown(ctx)` 等待在途请求
-  2. 全链路走查：handler → service → repository，确认每层职责单一
-  3. 汇总踩坑清单（并发 map、defer 捕获、goroutine 泄漏、nil 接口、context 误用…）
-  4. 完善 GitHub README
-  5. 3 分钟口述练习：项目背景 → 架构分层 → 关键技术点 → 踩坑与解决 → 学到什么
-- **可选加分（挑 1–2 个做）**
-  - 短链创建加事务
-  - 基于 atomic 的简易令牌桶限流
-  - 本地缓存加 TTL 清理
-- **面试沉淀**：把知识点串成项目故事，准备好被追问并发、GC、GMP、Gin、GORM
-
----
-
-## 四、README 模板（项目根目录）
-
-```markdown
-# shorturl 短链服务
-
-> Go 语言复习项目：从基础语法、并发、框架到 runtime 底层原理，用于巩固 Go 基础与备战面试，不做线上生产使用。
-
-## 技术栈
-Gin / GORM / MySQL / zap / viper / sync / atomic
-
-## 架构分层
-handler → service → repository
-
-## 功能
-1. 长链接生成唯一短码（自增 ID 转 62 进制）
-2. 短码 302 重定向
-3. 访问计数
-4. 配置化、结构化日志、优雅关闭、单元测试
-
-## 复盘重点
-1. 基础：slice / map 底层、结构体组合、接口、error、context
-2. 并发：goroutine、channel、sync 原语、atomic
-3. 底层：逃逸分析、GMP、三色标记 GC、eface / iface
-4. 框架：Gin radix 路由与洋葱中间件、GORM 链式调用
-
-## 踩坑总结
-- 
-- 
-```
-
----
-
-## 五、面试高频清单（全程对照打勾）
-
-### 基础
-- [ ] slice 扩容机制、共享底层数组
-- [ ] map 并发不安全根因、扩容过程
-- [ ] nil 接口陷阱
-- [ ] defer 执行顺序与返回值陷阱
-- [ ] error 与 panic 的边界
-- [ ] 值/指针接收者选型
-- [ ] 逃逸分析
-
-### 并发
-- [ ] goroutine 与线程的差异、栈增长
-- [ ] channel 底层与关闭规则
-- [ ] select 行为（nil channel、已关闭 channel）
-- [ ] Mutex / RWMutex / sync.Map / sync.Pool 选型
-- [ ] atomic 使用场景
-- [ ] context 设计
-- [ ] goroutine 泄漏与排查
-
-### 底层
-- [ ] GMP 调度全流程
-- [ ] 抢占式调度实现
-- [ ] 三色标记 + 写屏障 + 两次 STW
-- [ ] Go GC 与 Java GC 对比
-- [ ] eface / iface 结构
-
-### 框架与工程化
-- [ ] Gin radix 路由、洋葱中间件
-- [ ] GORM 链式调用、钩子、事务
-- [ ] Go 依赖注入方案（无 Spring）
-- [ ] 优雅关闭实现
-- [ ] table-driven 单测与 `-race`
-
----
-
-## 六、用 Java 经验换分的对比记忆点
+## 面试高频清单（按业务场景分组，对照打勾）
+
+### 场景 1：创建短链
+- [ ] struct tag 与反射：JSON 序列化/GORM 映射的原理
+- [ ] 参数校验与 error 包装（`%w`、`errors.Is`）
+- [ ] 自定义 error 类型与 `errors.As`；`errors.Join`
+- [ ] 幂等：同一 URL 重复提交怎么处理
+- [ ] `new` vs `make`；nil map 写入 panic、nil slice append
+- [ ] `iota` 与常量枚举
+
+### 场景 2：访问跳转
+- [ ] 字符串不可变、`string` / `[]byte` 转换开销
+- [ ] `len` 是字节数、`range` 按 rune 遍历
+- [ ] base62 编解码与溢出检查
+- [ ] 302 / 301 的区别与缓存影响
+- [ ] 短码方案取舍（hash 碰撞 / 自增可枚举）
+- [ ] `strconv` 解析失败处理
+
+### 场景 3：访问计数
+- [ ] map 并发不安全根因与扩容过程
+- [ ] Mutex / RWMutex / atomic 选型
+- [ ] goroutine 与 OS 线程差异；channel 关闭规则
+- [ ] 闭包捕获循环变量
+- [ ] `select`：default 非阻塞、`time.After` 泄漏、`ctx.Done()`
+- [ ] `sync.Once` / `sync.Pool` / `sync.Map` 适用场景
+- [ ] goroutine 泄漏与排查（pprof）
+
+### 场景 4：统计查询
+- [ ] slice 扩容与共享底层数组
+- [ ] `range` 是值拷贝、遍历中修改元素无效
+- [ ] 值/指针接收者、方法集
+- [ ] 小接口与组合（Go 接口 vs Java 接口）
+- [ ] 类型断言与 type switch
+- [ ] `sync.Map` 读多写少场景
+- [ ] 缓存与 DB 一致性
+
+### 场景 5：系统能力
+- [ ] context 设计与取消传播（`defer cancel()`）
+- [ ] 优雅关闭
+- [ ] defer 三问：LIFO、参数求值时机、具名返回值
+- [ ] defer 底层（open-coded defer）；`os.Exit` 不执行 defer
+- [ ] Gin radix 路由、洋葱中间件、`c.Next()` 时序
+- [ ] `http.Server` 超时字段；`http.Client` 默认无超时
+- [ ] `io.Reader` / `io.Writer` 与 `io.Copy`
+- [ ] GORM 链式调用、事务、钩子
+- [ ] `database/sql` 连接池（GORM 底层）
+- [ ] Go 无 Spring 时的依赖装配方式
+- [ ] 单测、table-driven、`-race`、`httptest`、基准测试、逃逸分析
+- [ ] `go mod`：MVS、replace、vendor；`go vet` / `gofmt` / golangci-lint
+- [ ] 泛型（类型参数与约束）
+
+> 🧱 **二阶段原理（Day12 之后有余力再看）**：GMP 调度、GC 三色标记与写屏障、eface/iface 与 nil 接口陷阱。
+> 这些不阻塞业务，等你能讲清「项目里真正的并发问题」后再展开，顺序见下。
+> 另：`io.Reader`/`io.Writer`、`bufio` 和调度器源码级细节不是面试必问，碰到再查。
+
+## 二阶段原理专题（可选，按面试需要挑）
+
+| 专题 | 入口问题 | 对应场景 |
+|---|---|---|
+| 调度器 GMP | 10 个并发请求时 goroutine 是怎么被调度的？ | 访问计数 |
+| 内存与逃逸 | 每次请求都在堆上分配什么？怎么减少？ | 创建短链 |
+| GC | 压测时 GC 停顿会影响跳转延迟吗？ | 访问跳转 |
+| 接口底层 | `var p *T = nil; var i any = p; i != nil` 为什么？ | Repository 接口设计 |
+| 内存对齐 | 结构体字段换顺序，`unsafe.Sizeof` 会变吗？ | 创建短链 |
+
+## 用 Java 经验换分
 
 | 维度 | Java | Go | 面试话术 |
 |---|---|---|---|
@@ -400,3 +352,5 @@ handler → service → repository
 | 依赖注入 | Spring IOC 反射装配 | 手动构造 + 传参 | 显式依赖，启动路径清晰 |
 | GC | 分代、多种收集器可调 | 无分代、并发三色标记 | Go 靠减少分配而非调参 |
 | 异常 | throw / catch | error 返回值 + panic | 错误显式化，调用方必须处理 |
+| 资源释放 | try-finally / try-with-resources | defer（LIFO，参数先求值） | defer 写在资源获取后一行，注意具名返回值 |
+| 泛型 | 类型擦除 | 类型参数 + 约束（1.18+） | 泛型做通用容器/工具，不要滥用 |
